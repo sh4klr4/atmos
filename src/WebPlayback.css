@@ -125,13 +125,7 @@ body,
 
 .silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-left,
 .silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-center,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-meta,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-left,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:focus-within) .pill-left,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-center,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:focus-within) .pill-center,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-meta,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:focus-within) .pill-meta {
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-meta {
   opacity: 0.14;
 }
 
@@ -195,8 +189,7 @@ body,
   -webkit-user-drag: none;
 }
 
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-cover-wrap,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-cover-wrap {
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-cover-wrap {
   box-shadow: none;
 }
 
@@ -370,7 +363,7 @@ body,
   background: transparent;
 
   opacity: 0;
-  pointer-events: auto;
+  pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
@@ -381,10 +374,9 @@ body,
   transition: none !important;
 }
 
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-hover-overlay,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]) .pill-hover-overlay:hover,
-.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]) .pill-hover-overlay:focus-within {
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-hover-overlay {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .pill-glass-dock {

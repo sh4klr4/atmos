@@ -807,6 +807,7 @@ export default function WebPlayback() {
             <button
               type="button"
               className="pill-ctrl-btn"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.currentTarget.blur();
                 sendMediaCommand('previous');
@@ -821,6 +822,7 @@ export default function WebPlayback() {
             <button
               type="button"
               className="pill-ctrl-btn pill-ctrl-btn--primary"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.currentTarget.blur();
                 sendMediaCommand('toggle');
@@ -842,6 +844,7 @@ export default function WebPlayback() {
             <button
               type="button"
               className="pill-ctrl-btn"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.currentTarget.blur();
                 sendMediaCommand('next');
