@@ -301,7 +301,11 @@ export default function WebPlayback() {
     import('@tauri-apps/api/event')
       .then(({ listen }) =>
         listen('widget-layer-changed', (e) => {
-          if (e.payload === 'float' || e.payload === 'desktop') {
+          if (
+            e.payload === 'float' ||
+            e.payload === 'normal' ||
+            e.payload === 'desktop'
+          ) {
             setWidgetLayer(e.payload);
           }
         })

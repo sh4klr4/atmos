@@ -565,6 +565,8 @@ fn show_context_menu(
     current_layer: String,
 ) -> Result<(), String> {
     let is_float = current_layer == "float";
+    let is_normal = current_layer == "normal";
+    let is_desktop = current_layer == "desktop";
 
     let float_item = CheckMenuItem::with_id(
         &app,
@@ -576,12 +578,22 @@ fn show_context_menu(
     )
     .map_err(|e| e.to_string())?;
 
+    let normal_item = CheckMenuItem::with_id(
+        &app,
+        "layer_normal",
+        "Normal Window",
+        true,
+        is_normal,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+
     let desktop_item = CheckMenuItem::with_id(
         &app,
         "layer_desktop",
         "Pin to Desktop",
         true,
-        !is_float,
+        is_desktop,
         None::<&str>,
     )
     .map_err(|e| e.to_string())?;
@@ -591,8 +603,11 @@ fn show_context_menu(
     let quit_item = MenuItem::with_id(&app, "quit", "Quit", true, None::<&str>)
         .map_err(|e| e.to_string())?;
 
-    let menu = Menu::with_items(&app, &[&float_item, &desktop_item, &sep, &quit_item])
-        .map_err(|e| e.to_string())?;
+    let menu = Menu::with_items(
+        &app,
+        &[&float_item, &normal_item, &desktop_item, &sep, &quit_item],
+    )
+    .map_err(|e| e.to_string())?;
 
     window.popup_menu(&menu).map_err(|e| e.to_string())?;
     Ok(())
@@ -1384,6 +1399,13 @@ pub fn run() {
                             let _ = win.set_always_on_bottom(false);
                             let _ = win.set_always_on_top(true);
                             let _ = app.emit("widget-layer-changed", "float");
+                        }
+                    }
+                    "layer_normal" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.set_always_on_top(false);
+                            let _ = win.set_always_on_bottom(false);
+                            let _ = app.emit("widget-layer-changed", "normal");
                         }
                     }
                     "layer_desktop" => {
