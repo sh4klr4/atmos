@@ -1,0 +1,512 @@
+@font-face {
+  font-family: "Haas Grotesk";
+  src: url("./assets/fonts/NeueHaasGrotesk.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+html,
+body,
+#root {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.atmos-shell {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-sizing: border-box;
+  background: transparent;
+  color: #f4f6f8;
+  font-family: "Haas Grotesk", "Neue Haas Grotesk Display Pro", "Neue Haas Grotesk Text Pro",
+    "Helvetica Neue", Helvetica, Arial, sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 1. PILL SHELL — Vibrancy, glass sheen, bevels, and angled specular rim are rendered natively in AppKit */
+.silver-deck {
+  --pill-h: 100%;
+  --pill-pad-y: clamp(2px, 3vh, 10px);
+  --art-size: clamp(32px, min(68vh, 22vw), 184px);
+  --blob-size: clamp(34px, min(84vh, 29vw), 252px);
+
+  --pill-ink: rgba(248, 250, 252, 0.96);
+  --pill-ink-muted: rgba(248, 250, 252, 0.72);
+  --pill-ink-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+/* Automatically switch to crisp dark ink when behind-window background is bright */
+.silver-deck[data-theme="light"] {
+  --pill-ink: rgba(18, 22, 28, 0.94);
+  --pill-ink-muted: rgba(18, 22, 28, 0.62);
+  --pill-ink-shadow: 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+.silver-deck[data-theme="light"] .pill-ctrl-btn {
+  filter: none;
+}
+
+/* Base Row */
+.silver-deck--row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+}
+
+/* MODE 1: Blob only — centered inside circle/compact capsule */
+.silver-deck--blob {
+  --blob-size: clamp(36px, min(90vh, 88vw), 296px);
+  gap: 0;
+  padding: var(--pill-pad-y);
+}
+
+/* MODE 2: Cover + Blob */
+.silver-deck--cover {
+  --art-size: clamp(32px, min(68vh, calc((100vw - 68vh) * 0.46)), 184px);
+  --blob-size: clamp(42px, min(84vh, calc((100vw - 68vh) * 0.56)), 252px);
+  gap: clamp(10px, 4vw, 40px);
+  padding: var(--pill-pad-y) 34vh;
+  justify-content: space-evenly;
+}
+
+/* MODE 3: Cover + Blob + Left-bound Title/Artist — whole group centered in the pill */
+.silver-deck--full {
+  --art-size: clamp(36px, min(68vh, 18vw), 184px);
+  --blob-size: clamp(48px, min(84vh, 26vw), 252px);
+  gap: clamp(14px, 3vw, 40px);
+  padding: var(--pill-pad-y) clamp(24px, 26vh, 64px);
+  justify-content: center;
+}
+
+/* Underlying deck content dims when cursor is over center zone OR normal hover */
+.pill-left,
+.pill-center,
+.pill-meta {
+  transition: opacity 0.2s ease;
+}
+
+.silver-deck[data-resizing="true"] .pill-left,
+.silver-deck[data-resizing="true"] .pill-center,
+.silver-deck[data-resizing="true"] .pill-meta,
+.silver-deck[data-hover-suppressed="true"] .pill-left,
+.silver-deck[data-hover-suppressed="true"] .pill-center,
+.silver-deck[data-hover-suppressed="true"] .pill-meta {
+  transition: none;
+}
+
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-left,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-center,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-meta,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-left,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:focus-within) .pill-left,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-center,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:focus-within) .pill-center,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-meta,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:focus-within) .pill-meta {
+  opacity: 0.14;
+}
+
+/* CONTAINER 1: ALBUM COVER */
+.pill-left {
+  flex: 0 0 auto;
+  position: relative;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.pill-cover-card,
+.pill-cover-placeholder {
+  --cd-glow: 242, 128, 148;
+  position: relative;
+  width: var(--art-size);
+  height: var(--art-size);
+  border-radius: clamp(6px, 8vh, 12px);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.pill-cover-wrap {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: #14161b;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: box-shadow 0.25s ease;
+}
+
+.pill-cover-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.02) 38%,
+    transparent 62%,
+    rgba(0, 0, 0, 0.18) 100%
+  );
+  pointer-events: none;
+}
+
+.cd-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  -webkit-user-drag: none;
+}
+
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-cover-wrap,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]):has(.pill-hover-overlay:hover) .pill-cover-wrap {
+  box-shadow: none;
+}
+
+.pill-cover-placeholder {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* CONTAINER 2: FERROFLUID BLOB */
+.pill-center {
+  flex: 0 0 auto;
+  position: relative;
+  width: var(--blob-size);
+  height: var(--blob-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.pill-blob-anchor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center;
+}
+
+/* CONTAINER 3: TRACK / ARTIST TYPOGRAPHY (same color for both) */
+.pill-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+  font-family: "Haas Grotesk", "Neue Haas Grotesk Display Pro", "Neue Haas Grotesk Text Pro",
+    "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: var(--pill-ink);
+  text-shadow: var(--pill-ink-shadow);
+  text-align: left;
+  overflow: hidden;
+}
+
+.pill-title,
+.pill-artist {
+  width: 100%;
+  max-width: 100%;
+  font-size: clamp(13px, 24vh, 56px);
+  line-height: 1.08;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--pill-ink);
+  transition: color 0.25s ease;
+
+  /* Prevents WKWebView integer-pixel font hinting jumps during live resize */
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Marquee scrolling — decoupled sizer prevents Flexbox width oscillation */
+.pill-marquee {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.pill-marquee-sizer {
+  display: inline-block;
+  white-space: nowrap;
+  padding-right: 4px;
+  vertical-align: top;
+}
+
+.pill-marquee.is-scrolling .pill-marquee-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pill-marquee.is-scrolling {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 84%, transparent 100%);
+}
+
+.pill-marquee-left-mask {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.pill-marquee.is-scrolling .pill-marquee-left-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0px, #000 28px, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0px, #000 28px, #000 100%);
+  -webkit-mask-size: calc(100% + 32px) 100%;
+  mask-size: calc(100% + 32px) 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: -32px 0;
+  mask-position: -32px 0;
+  animation: pill-marquee-left-fade var(--marquee-duration, 12s) linear infinite;
+}
+
+.pill-marquee-track {
+  display: inline-flex;
+  align-items: baseline;
+  width: max-content;
+}
+
+.pill-marquee.is-scrolling .pill-marquee-track {
+  animation: pill-marquee-loop var(--marquee-duration, 12s) linear infinite;
+}
+
+.pill-marquee-text {
+  display: inline-block;
+}
+
+.pill-marquee-copy {
+  padding-right: 48px;
+}
+
+@keyframes pill-marquee-loop {
+  0%,
+  15% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes pill-marquee-left-fade {
+  0%,
+  15% {
+    -webkit-mask-position: -32px 0;
+    mask-position: -32px 0;
+  }
+  19%,
+  96% {
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+  100% {
+    -webkit-mask-position: -32px 0;
+    mask-position: -32px 0;
+  }
+}
+
+/* --- HOVER CONTROLS LAYER (tight hit-box right around Prev / Play-Pause / Next) --- */
+.pill-hover-overlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: auto;
+  height: auto;
+  border-radius: 999px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: clamp(4px, 4vh, 12px) clamp(10px, 2vw, 24px);
+  background: transparent;
+
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.silver-deck[data-resizing="true"] .pill-hover-overlay,
+.silver-deck[data-hover-suppressed="true"] .pill-hover-overlay {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"])[data-hovered="true"] .pill-hover-overlay,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]) .pill-hover-overlay:hover,
+.silver-deck:not([data-resizing="true"]):not([data-hover-suppressed="true"]) .pill-hover-overlay:focus-within {
+  opacity: 1;
+}
+
+.pill-glass-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(8px, min(5vw, 14vh), 36px);
+}
+
+.pill-ctrl-btn {
+  width: clamp(22px, min(30vh, 14vw), 48px) !important;
+  height: clamp(22px, min(30vh, 14vw), 48px) !important;
+  padding: 0;
+  border-radius: 0 !important;
+  border: none !important;
+  outline: none;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--pill-ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.38));
+  transition:
+    color 0.25s ease,
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.pill-ctrl-btn svg {
+  width: clamp(16px, min(22vh, 10vw), 34px) !important;
+  height: clamp(16px, min(22vh, 10vw), 34px) !important;
+  display: block;
+}
+
+.pill-ctrl-btn:hover {
+  color: var(--pill-ink);
+  background: transparent !important;
+  transform: scale(1.12);
+}
+
+.pill-ctrl-btn:active {
+  transform: scale(0.92);
+}
+
+.pill-ctrl-btn--primary {
+  width: clamp(26px, min(36vh, 17vw), 60px) !important;
+  height: clamp(26px, min(36vh, 17vw), 60px) !important;
+  color: var(--pill-ink);
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.pill-ctrl-btn--primary svg {
+  width: clamp(20px, min(28vh, 13vw), 44px) !important;
+  height: clamp(20px, min(28vh, 13vw), 44px) !important;
+  display: block;
+}
+
+.pill-ctrl-btn--primary:hover {
+  background: transparent !important;
+}
+
+/* Fallback connection prompt (only shown if auto-connect fails) */
+.pill-audio-prompt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 20px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background: rgba(20, 24, 30, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: #f4f6f8;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pill-audio-prompt-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.pill-audio-prompt-actions button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef2f5;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pill-audio-prompt-actions button.active {
+  background: #e5ecf2;
+  color: #141920;
+  font-weight: 600;
+}
+
+.playback-error-toast,
+.playback-error {
+  color: #c93442;
+  font-size: 12px;
+}
+
+.playback-error-toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(34, 22, 24, 0.92);
+  color: #ffd7d7;
+  z-index: 95;
+}

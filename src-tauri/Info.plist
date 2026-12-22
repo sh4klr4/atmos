@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Atmos needs permission to read Now Playing info and control playback in Spotify and Apple Music.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Atmos uses system audio and background luminance detection to animate the visualizer and adapt text contrast.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Atmos uses audio capture to drive the live ferrofluid visualizer.</string>
+</dict>
+</plist>

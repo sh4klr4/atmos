@@ -1,0 +1,25 @@
+[package]
+name = "atmos-tauri"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "atmos_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["macos-private-api"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(mobile)"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cocoa = "0.26"
+objc = "0.2"
+window-vibrancy = "0.5"
+tauri-nspanel = "2.0"
