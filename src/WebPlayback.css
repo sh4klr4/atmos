@@ -62,16 +62,6 @@ body,
   overflow: hidden;
 }
 
-/* Automatically switch to crisp dark ink when behind-window background is bright */
-.silver-deck[data-theme="light"] {
-  --pill-ink: rgba(18, 22, 28, 0.94);
-  --pill-ink-muted: rgba(18, 22, 28, 0.62);
-  --pill-ink-shadow: 0 1px 1px rgba(255, 255, 255, 0.45);
-}
-
-.silver-deck[data-theme="light"] .pill-ctrl-btn {
-  filter: none;
-}
 
 /* Base Row */
 .silver-deck--row {

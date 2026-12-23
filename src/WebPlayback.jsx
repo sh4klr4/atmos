@@ -250,7 +250,6 @@ export default function WebPlayback() {
   const [blobSize, setBlobSize] = useState(176);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const [bgTheme, setBgTheme] = useState('dark');
 
   const [widgetLayer, setWidgetLayer] = useState(() => {
     try {
@@ -272,28 +271,6 @@ export default function WebPlayback() {
     autoConnectAttemptedRef.current = true;
     Promise.resolve(startLoopbackAudio?.()).catch(() => {});
   }, [startLoopbackAudio]);
-
-  useEffect(() => {
-    const applyTheme = (theme) => {
-      setBgTheme(theme === 'light' ? 'light' : 'dark');
-    };
-    window.__setPillTheme = applyTheme;
-
-    let unlisten = null;
-    if (isTauriRuntime()) {
-      import('@tauri-apps/api/event')
-        .then(({ listen }) => listen('pill-theme', (e) => applyTheme(e.payload)))
-        .then((off) => {
-          unlisten = off;
-        })
-        .catch(() => {});
-    }
-
-    return () => {
-      delete window.__setPillTheme;
-      if (unlisten) unlisten();
-    };
-  }, []);
 
   useEffect(() => {
     if (!isTauriRuntime()) return undefined;
@@ -688,7 +665,6 @@ export default function WebPlayback() {
         ref={deckRef}
         className={`silver-deck silver-deck--row silver-deck--${layoutMode}`}
         data-hovered={isHovered ? 'true' : undefined}
-        data-theme={bgTheme}
         onDragStart={(e) => e.preventDefault()}
         onContextMenu={(e) => {
           e.preventDefault();

@@ -655,21 +655,6 @@ extern "C" {
         transform: *const std::ffi::c_void,
     ) -> *mut std::ffi::c_void;
     fn CGPathRelease(path: *mut std::ffi::c_void);
-    fn CGPreflightScreenCaptureAccess() -> bool;
-    fn CGWindowListCreateImage(
-        screen_bounds: CGRectRaw,
-        list_option: u32,
-        window_id: u32,
-        image_option: u32,
-    ) -> *mut std::ffi::c_void;
-    fn CGImageGetWidth(image: *const std::ffi::c_void) -> usize;
-    fn CGImageGetHeight(image: *const std::ffi::c_void) -> usize;
-    fn CGImageGetDataProvider(image: *const std::ffi::c_void) -> *mut std::ffi::c_void;
-    fn CGDataProviderCopyData(provider: *const std::ffi::c_void) -> *mut std::ffi::c_void;
-    fn CGImageRelease(image: *const std::ffi::c_void);
-    fn CFDataGetLength(data: *const std::ffi::c_void) -> isize;
-    fn CFDataGetBytePtr(data: *const std::ffi::c_void) -> *const u8;
-    fn CFRelease(cf: *const std::ffi::c_void);
 }
 
 #[cfg(target_os = "macos")]
@@ -1228,153 +1213,6 @@ fn spawn_hover_watcher(app: AppHandle) {
     });
 }
 
-#[cfg(target_os = "macos")]
-fn spawn_theme_watcher(app: AppHandle) {
-    thread::spawn(move || {
-        use cocoa::base::{id, nil};
-        use cocoa::foundation::NSRect;
-        use objc::{class, msg_send, sel, sel_impl};
-
-        const LIST_BELOW: u32 = 4;
-        const IMG_DEFAULT: u32 = 0;
-
-        let mut last_is_light: Option<bool> = None;
-
-        thread::sleep(Duration::from_millis(2500));
-
-        loop {
-            thread::sleep(Duration::from_millis(450));
-
-            if unsafe { !CGPreflightScreenCaptureAccess() } {
-                let is_dark_sys = Command::new("defaults")
-                    .args(["read", "-g", "AppleInterfaceStyle"])
-                    .output()
-                    .map(|o| {
-                        String::from_utf8_lossy(&o.stdout)
-                            .trim()
-                            .eq_ignore_ascii_case("Dark")
-                    })
-                    .unwrap_or(false);
-                let is_light_bg = !is_dark_sys;
-                if last_is_light != Some(is_light_bg) {
-                    last_is_light = Some(is_light_bg);
-                    let theme_str = if is_light_bg { "light" } else { "dark" };
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.eval(&format!(
-                            "window.__setPillTheme && window.__setPillTheme('{theme_str}');"
-                        ));
-                    }
-                    let _ = app.emit("pill-theme", theme_str);
-                }
-                continue;
-            }
-
-            if let Some(rs) = app.try_state::<NativeResizeState>() {
-                if rs.active.load(Ordering::Relaxed) {
-                    continue;
-                }
-            }
-
-            let Some(window) = app.get_webview_window("main") else {
-                continue;
-            };
-            let Ok(ns_win_ptr) = window.ns_window() else {
-                continue;
-            };
-
-            let is_light_bg = unsafe {
-                let ns_win = ns_win_ptr as id;
-                if ns_win == nil {
-                    continue;
-                }
-
-                let frame: NSRect = msg_send![ns_win, frame];
-                let win_num: isize = msg_send![ns_win, windowNumber];
-                if win_num <= 0 {
-                    continue;
-                }
-
-                let screens: id = msg_send![class!(NSScreen), screens];
-                let primary: id = msg_send![screens, objectAtIndex: 0_usize];
-                let screen_frame: NSRect = msg_send![primary, frame];
-
-                let sample_x = frame.origin.x + frame.size.width * 0.42;
-                let sample_w = (frame.size.width * 0.52).max(16.0);
-                let qy = screen_frame.size.height - (frame.origin.y + frame.size.height);
-                let rect = CGRectRaw {
-                    x: sample_x,
-                    y: qy,
-                    w: sample_w,
-                    h: frame.size.height,
-                };
-
-                let cg_img =
-                    CGWindowListCreateImage(rect, LIST_BELOW, win_num as u32, IMG_DEFAULT);
-                if cg_img.is_null() {
-                    continue;
-                }
-
-                let w = CGImageGetWidth(cg_img);
-                let h = CGImageGetHeight(cg_img);
-                let provider = CGImageGetDataProvider(cg_img);
-                let cf_data = if !provider.is_null() {
-                    CGDataProviderCopyData(provider)
-                } else {
-                    std::ptr::null_mut()
-                };
-
-                let mut lum_sum = 0.0_f64;
-                let mut count = 0_usize;
-
-                if !cf_data.is_null() && w > 0 && h > 0 {
-                    let len = CFDataGetLength(cf_data) as usize;
-                    let ptr = CFDataGetBytePtr(cf_data);
-                    if !ptr.is_null() && len >= 4 {
-                        let bytes = std::slice::from_raw_parts(ptr, len);
-                        let step_x = (w / 16).max(1);
-                        let step_y = (h / 8).max(1);
-                        let row_bytes = len / h;
-                        for y in (0..h).step_by(step_y) {
-                            for x in (0..w).step_by(step_x) {
-                                let idx = y * row_bytes + x * 4;
-                                if idx + 2 < len {
-                                    let b = bytes[idx] as f64 / 255.0;
-                                    let g = bytes[idx + 1] as f64 / 255.0;
-                                    let r = bytes[idx + 2] as f64 / 255.0;
-                                    lum_sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                                    count += 1;
-                                }
-                            }
-                        }
-                    }
-                    CFRelease(cf_data);
-                }
-
-                CGImageRelease(cg_img);
-
-                if count == 0 {
-                    continue;
-                }
-                let avg_lum = lum_sum / count as f64;
-                match last_is_light {
-                    Some(true) => avg_lum > 0.50,
-                    Some(false) => avg_lum > 0.60,
-                    None => avg_lum > 0.55,
-                }
-            };
-
-            if last_is_light != Some(is_light_bg) {
-                last_is_light = Some(is_light_bg);
-                let theme_str = if is_light_bg { "light" } else { "dark" };
-                let _ = window.eval(&format!(
-                    "window.__setPillTheme && window.__setPillTheme('{theme_str}');"
-                ));
-                let _ = app.emit("pill-theme", theme_str);
-            }
-        }
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -1450,7 +1288,6 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 spawn_hover_watcher(app.handle().clone());
-                spawn_theme_watcher(app.handle().clone());
             }
 
             Ok(())
