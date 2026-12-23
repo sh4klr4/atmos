@@ -10,7 +10,9 @@ const VERTEX_SHADER = `
   }
 `;
 
-const FRAGMENT_SHADER = `
+const FRAGMENT_SHADER = `#ifdef GL_OES_standard_derivatives
+#extension GL_OES_standard_derivatives : enable
+#endif
   precision highp float;
 
   uniform vec2 u_resolution;
@@ -86,8 +88,9 @@ const FRAGMENT_SHADER = `
 
   float evalHeight(vec2 pos) {
     float f = evalField(pos);
-    float inside = max(0.0, f - 0.72);
-    float dome = 1.0 - exp(-inside * 1.32);
+    float inside = max(0.0, f - 0.86);
+    // Flacher skalierte Kuppel verhindert die breite, senkrechte Außenwand
+    float dome = (1.0 - exp(-inside * 1.45)) * 0.32;
 
     float ambientRipple =
       (noise(pos * 6.5 - u_flow * 0.3 + vec2(u_time * 0.3, -u_time * 0.25)) - 0.5)
@@ -118,18 +121,21 @@ const FRAGMENT_SHADER = `
         float s = p.z * p.z * 1.7;
         shadowField += exp(-dot(ds, ds) / max(s * 2.4, 0.0001));
       }
-      shadowAlpha = smoothstep(0.28, 2.1, shadowField) * 0.18;
+      shadowAlpha = smoothstep(0.28, 2.1, shadowField) * 0.06;
     }
-
-    vec3 col = vec3(0.06, 0.07, 0.08);
-    float alpha = shadowAlpha;
 
     float fCenter = evalField(uv);
     float threshold = 0.92;
-    float edge = smoothstep(threshold - 0.035, threshold + 0.035, fCenter);
+    #ifdef GL_OES_standard_derivatives
+      float fw = clamp(fwidth(fCenter), 0.006, 0.045);
+      float edge = smoothstep(threshold - fw * 0.65, threshold + fw * 0.65, fCenter);
+    #else
+      float edge = smoothstep(threshold - 0.018, threshold + 0.018, fCenter);
+    #endif
 
+    vec3 fluidCol = vec3(0.0);
     if (edge > 0.001) {
-      float eps = 0.020;
+      float eps = 0.016;
       float hR = evalHeight(uv + vec2(eps, 0.0));
       float hL = evalHeight(uv - vec2(eps, 0.0));
       float hU = evalHeight(uv + vec2(0.0, eps));
@@ -139,7 +145,7 @@ const FRAGMENT_SHADER = `
       vec3 v = vec3(0.0, 0.0, 1.0);
       vec3 r = reflect(-v, n);
 
-      vec3 base = vec3(0.015, 0.018, 0.024);
+      vec3 base = vec3(0.012, 0.014, 0.018);
 
       vec3 lightTop = normalize(vec3(0.04, 0.80, 0.60));
       vec3 halfTop = normalize(lightTop + v);
@@ -150,29 +156,35 @@ const FRAGMENT_SHADER = `
       float specSide = pow(max(dot(n, normalize(lightSide + v)), 0.0), 58.0) * 0.18 * u_gloss;
 
       vec3 lightBottom = normalize(vec3(0.08, -0.82, 0.56));
-      float bounce = pow(max(dot(n, normalize(lightBottom + v)), 0.0), 12.0) * 0.08;
+      float bounce = pow(max(dot(n, normalize(lightBottom + v)), 0.0), 12.0) * 0.05;
 
-      float envRim = smoothstep(0.28, 0.92, r.y) * 0.25 * u_gloss;
-      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.8) * 0.26;
+      // Dunkelt die äußerste 1-2px-Silhouette tiefschwarz ab statt grau auszubluten
+      float rimMask = smoothstep(threshold, threshold + 0.55, fCenter);
+      // Richtungsabhängiges Rim-Light (oben/links dezent, unten/rechts fast null)
+      float rimDir = clamp(0.30 + 0.70 * (n.y * 0.65 - n.x * 0.35), 0.0, 1.0);
 
-      vec3 fluidCol = base
+      float envRim = smoothstep(0.28, 0.92, r.y) * 0.25 * u_gloss * rimMask;
+      float fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0) * 0.055 * rimDir * rimMask;
+
+      fluidCol = base
         + vec3(0.96, 0.99, 1.0) * specCrisp
         + vec3(0.68, 0.77, 0.82) * specSoft
         + vec3(0.80, 0.88, 0.92) * specSide
-        + vec3(0.50, 0.59, 0.64) * bounce
+        + vec3(0.50, 0.59, 0.64) * bounce * rimMask
         + vec3(0.76, 0.85, 0.89) * envRim
         + envTint * fresnel;
 
-      fluidCol = mix(fluidCol, envTint, u_haze);
+      fluidCol = mix(fluidCol, envTint, u_haze * 0.35 * rimMask);
 
       float grain = (hash(gl_FragCoord.xy + fract(u_time)) - 0.5) * u_grain;
       fluidCol += grain;
-
-      col = mix(col, fluidCol, edge);
-      alpha = max(alpha, edge);
     }
 
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), clamp(alpha, 0.0, 1.0));
+    // Sauberes Alpha-Compositing von schwarzem Schatten + Blob ohne Graumischung
+    float outAlpha = edge + shadowAlpha * (1.0 - edge);
+    vec3 outCol = outAlpha > 0.0001 ? (fluidCol * edge) / outAlpha : vec3(0.0);
+
+    gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
   }
 `;
 
@@ -204,8 +216,8 @@ export default function FerrofluidBlob({
     });
     if (!gl) return;
 
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.getExtension('OES_standard_derivatives');
+    gl.disable(gl.BLEND);
 
     const compile = (type, src) => {
       const s = gl.createShader(type);
