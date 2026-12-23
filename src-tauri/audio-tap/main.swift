@@ -22,6 +22,7 @@ struct AudioPayload: Encodable {
 final class AudioTapOutput: NSObject, SCStreamOutput, SCStreamDelegate {
     private let queue = DispatchQueue(label: "atmos.audiotap.queue")
     private var stream: SCStream?
+    private var isRestarting = false
 
     // 2048-point FFT @ 48 kHz => ~23.4 Hz per bin (matches WebAudio fftSize = 2048)
     private let fftSize = 2048
@@ -78,6 +79,39 @@ final class AudioTapOutput: NSObject, SCStreamOutput, SCStreamDelegate {
         self.stream = stream
 
         try await stream.startCapture()
+    }
+
+    func restart(delaySeconds: Double = 1.5) {
+        if isRestarting { return }
+        isRestarting = true
+
+        Task {
+            if let existing = self.stream {
+                try? await existing.stopCapture()
+                self.stream = nil
+            }
+
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
+
+            for attempt in 1...5 {
+                do {
+                    try await self.start()
+                    fputs("ScreenCaptureKit restarted successfully\n", stderr)
+                    self.isRestarting = false
+                    return
+                } catch {
+                    fputs("Restart attempt \(attempt) failed: \(error.localizedDescription)\n", stderr)
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                }
+            }
+            self.isRestarting = false
+        }
+    }
+
+    // Automatically recover if macOS stops the stream (sleep, display change, etc.)
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        fputs("SCStream stopped with error: \(error.localizedDescription). Restarting...\n", stderr)
+        restart(delaySeconds: 1.5)
     }
 
     func stream(
@@ -293,6 +327,17 @@ final class AudioTapOutput: NSObject, SCStreamOutput, SCStreamDelegate {
 NSApplication.shared.setActivationPolicy(.prohibited)
 
 let tap = AudioTapOutput()
+
+// Restart ScreenCaptureKit when the Mac or display wakes from sleep
+let wsCenter = NSWorkspace.shared.notificationCenter
+wsCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+    fputs("System woke from sleep. Restarting audio tap...\n", stderr)
+    tap.restart(delaySeconds: 1.5)
+}
+wsCenter.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+    fputs("Screen woke up. Restarting audio tap...\n", stderr)
+    tap.restart(delaySeconds: 1.5)
+}
 
 signal(SIGINT) { _ in _exit(0) }
 signal(SIGTERM) { _ in _exit(0) }
