@@ -872,94 +872,95 @@ unsafe fn clear_wkwebview_backgrounds(view: cocoa::base::id) {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn apply_pill_vibrancy(window: &tauri::WebviewWindow) {
-    use cocoa::base::{id, nil, NO, YES};
-    use cocoa::foundation::{NSPoint, NSRect};
-    use objc::{class, msg_send, sel, sel_impl};
+#[cfg(target_os = "macos")] // Compile only on macOS
+fn apply_pill_vibrancy(window: &tauri::WebviewWindow) { // Build native blur & glass layers on the pill window
+    use cocoa::base::{id, nil, NO, YES}; // Import Obj-C pointer and bool helpers
+    use cocoa::foundation::{NSPoint, NSRect}; // Import AppKit point and rect structs
+    use objc::{class, msg_send, sel, sel_impl}; // Import Obj-C message sending macros
 
-    let Ok(ns_win_ptr) = window.ns_window() else {
-        return;
-    };
+    let Ok(ns_win_ptr) = window.ns_window() else { // Get raw NSWindow handle from Tauri
+        return; // Bail out if window handle is unavailable
+    }; // End handle check
 
-    unsafe {
-        let ns_win = ns_win_ptr as id;
-        let clear_color: id = msg_send![class!(NSColor), clearColor];
-        let _: () = msg_send![ns_win, setBackgroundColor: clear_color];
-        let _: () = msg_send![ns_win, setHasShadow: NO];
-        let _: () = msg_send![ns_win, setOpaque: NO];
+    unsafe { // Enter unsafe block for AppKit/CoreAnimation calls
+        let ns_win = ns_win_ptr as id; // Cast handle to Obj-C object id
+        let clear_color: id = msg_send![class!(NSColor), clearColor]; // Create fully transparent color
+        let _: () = msg_send![ns_win, setBackgroundColor: clear_color]; // Clear native window background
+        let _: () = msg_send![ns_win, setHasShadow: NO]; // Turn off macOS drop shadow (YES to enable)
+        let _: () = msg_send![ns_win, setOpaque: NO]; // Allow transparency outside the pill corners
 
-        let content_view: id = msg_send![ns_win, contentView];
-        if content_view == nil {
-            return;
-        }
+        let content_view: id = msg_send![ns_win, contentView]; // Grab the window's root NSView
+        if content_view == nil { // Safety check if contentView is missing
+            return; // Stop early if root view is nil
+        } // End nil check
 
-        clear_wkwebview_backgrounds(content_view);
+        clear_wkwebview_backgrounds(content_view); // Make WKWebView background transparent
 
-        let bounds: NSRect = msg_send![content_view, bounds];
-        let radius = bounds.size.height.min(bounds.size.width) * 0.5;
+        let bounds: NSRect = msg_send![content_view, bounds]; // Read current window width & height
+        let radius = bounds.size.height.min(bounds.size.width) * 0.5; // Half of shorter side = full pill radius
 
-        // 1. Base WindowServer blur (VibrantDark + FullScreenUI = 17, alphaValue = 1.0)
-        let effect_view: id = msg_send![class!(NSVisualEffectView), alloc];
-        let effect_view: id = msg_send![effect_view, initWithFrame: bounds];
-        let _: () = msg_send![effect_view, setAutoresizingMask: 18_usize];
+        // --- 1. BLUR BASE (NSVisualEffectView) ---
+        let effect_view: id = msg_send![class!(NSVisualEffectView), alloc]; // Allocate native blur view
+        let effect_view: id = msg_send![effect_view, initWithFrame: bounds]; // Size blur view to full window
+        let _: () = msg_send![effect_view, setAutoresizingMask: 18_usize]; // Auto-stretch width & height on resize (2 + 16)
 
-        let appearance_name: id = msg_send![
-            class!(NSString),
-            stringWithUTF8String: b"NSAppearanceNameVibrantDark\0".as_ptr()
-        ];
-        let appearance: id =
-            msg_send![class!(NSAppearance), appearanceNamed: appearance_name];
-        if appearance != nil {
-            let _: () = msg_send![effect_view, setAppearance: appearance];
-        }
+        let appearance_name: id = msg_send![ // Build Obj-C string for appearance theme
+            class!(NSString), // Target NSString class
+            stringWithUTF8String: b"NSAppearanceNameVibrantDark\0".as_ptr() // Dark tint (or VibrantLight for bright glass)
+        ]; // End NSString call
+        let appearance: id = // Prepare NSAppearance handle
+            msg_send![class!(NSAppearance), appearanceNamed: appearance_name]; // Look up the named macOS appearance
+        if appearance != nil { // Apply appearance only if found
+            let _: () = msg_send![effect_view, setAppearance: appearance]; // Force dark vibrancy (remove line to follow OS)
+        } // End appearance check
 
-        let _: () = msg_send![effect_view, setMaterial: 17_isize];
-        let _: () = msg_send![effect_view, setBlendingMode: 0_isize];
-        let _: () = msg_send![effect_view, setState: 1_isize];
-        let _: () = msg_send![effect_view, setEmphasized: NO];
-        let _: () = msg_send![effect_view, setAlphaValue: 1.0_f64];
+        let _: () = msg_send![effect_view, setMaterial: 13_isize]; // Blur style: 13 = HUDWindow (light), 17 = FullScreenUI (heavy)
+        let _: () = msg_send![effect_view, setBlendingMode: 0_isize]; // 0 = blur everything behind the window
+        let _: () = msg_send![effect_view, setState: 1_isize]; // 1 = keep blur active even when unfocused
+        let _: () = msg_send![effect_view, setEmphasized: NO]; // NO = softer blur; YES = slightly stronger contrast
+        let _: () = msg_send![effect_view, setAlphaValue: 1.0_f64]; // MUST stay 1.0 or macOS disables the blur
 
-        let mask_img = make_pill_mask_image(bounds.size);
-        if mask_img != nil {
-            let _: () = msg_send![effect_view, setMaskImage: mask_img];
-            let _: () = msg_send![mask_img, release];
-        }
+        let mask_img = make_pill_mask_image(bounds.size); // Create rounded-pill alpha mask image
+        if mask_img != nil { // Apply mask if created successfully
+            let _: () = msg_send![effect_view, setMaskImage: mask_img]; // Clip blur strictly to pill shape
+            let _: () = msg_send![mask_img, release]; // Free temporary mask image memory
+        } // End mask check
 
-        let _: () = msg_send![
-            content_view,
-            addSubview: effect_view
-            positioned: -1_isize
-            relativeTo: nil
-        ];
-        PILL_VIBRANCY_VIEW.store(effect_view as usize, Ordering::SeqCst);
+        let _: () = msg_send![ // Insert blur view into the window
+            content_view, // Parent root view
+            addSubview: effect_view // Add the blur view as a child
+            positioned: -1_isize // -1 = place behind the webview
+            relativeTo: nil // Relative to entire view hierarchy
+        ]; // End addSubview
+        PILL_VIBRANCY_VIEW.store(effect_view as usize, Ordering::SeqCst); // Save pointer for resize sync
 
-        // 2. Bright silver-crystal glass lift overlay (Screen blend lifts VibrantDark's charcoal base)
-        let glass_view: id = msg_send![class!(NSView), alloc];
-        let glass_view: id = msg_send![glass_view, initWithFrame: bounds];
-        let _: () = msg_send![glass_view, setAutoresizingMask: 18_usize];
-        let _: () = msg_send![glass_view, setWantsLayer: YES];
+        // --- 2. GLASS OVERLAY CONTAINER (NSView + CALayer) ---
+        let glass_view: id = msg_send![class!(NSView), alloc]; // Allocate overlay container for sheen/bevel/rim
+        let glass_view: id = msg_send![glass_view, initWithFrame: bounds]; // Match full window frame
+        let _: () = msg_send![glass_view, setAutoresizingMask: 18_usize]; // Auto-stretch width & height on resize
+        let _: () = msg_send![glass_view, setWantsLayer: YES]; // Enable CoreAnimation layer backing
 
-        let glass_layer: id = msg_send![glass_view, layer];
-        if glass_layer != nil {
-            let _: () = msg_send![glass_layer, setCornerRadius: radius];
-            let _: () = msg_send![glass_layer, setMasksToBounds: YES];
+        let glass_layer: id = msg_send![glass_view, layer]; // Fetch backing CALayer
+        if glass_layer != nil { // Proceed only if layer exists
+            let _: () = msg_send![glass_layer, setCornerRadius: radius]; // Match child clip radius to pill corners
+            let _: () = msg_send![glass_layer, setMasksToBounds: YES]; // Crop overflow outside corner radius
 
-            let grad_layer: id = msg_send![class!(CAGradientLayer), layer];
-            let _: () = msg_send![grad_layer, setFrame: bounds];
-            let c0 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.34);
-            let c1 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.22);
-            let c2 = make_srgb_cgcolor(0.92, 0.95, 1.0, 0.18);
+            // --- 2a. DIAGONAL GLASS SHEEN (steeper falloff = glossier, not milky) ---
+            let grad_layer: id = msg_send![class!(CAGradientLayer), layer]; // Create sheen gradient
+            let _: () = msg_send![grad_layer, setFrame: bounds]; // Cover full pill
+            let c0 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.18); // Top-left gloss (18% white)
+            let c1 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.05); // Mid gloss drops quickly (5% white)
+            let c2 = make_srgb_cgcolor(0.92, 0.95, 1.0, 0.0); // Bottom-right clears out completely
             let colors_arr: id = msg_send![
                 class!(NSArray),
                 arrayWithObjects: [c0, c1, c2].as_ptr()
                 count: 3_usize
             ];
-            let locs = make_nsnumber_array(&[0.0, 0.5, 1.0]);
+            let locs = make_nsnumber_array(&[0.0, 0.42, 1.0]); // Keep sheen tight in upper-left
             let _: () = msg_send![grad_layer, setColors: colors_arr];
             let _: () = msg_send![grad_layer, setLocations: locs];
-            let _: () = msg_send![grad_layer, setStartPoint: NSPoint::new(0.15, 1.0)];
-            let _: () = msg_send![grad_layer, setEndPoint: NSPoint::new(0.85, 0.0)];
+            let _: () = msg_send![grad_layer, setStartPoint: NSPoint::new(0.05, 1.0)]; // Start top-left
+            let _: () = msg_send![grad_layer, setEndPoint: NSPoint::new(0.95, 0.0)]; // End bottom-right
 
             let screen_mode: id = msg_send![
                 class!(NSString),
@@ -970,50 +971,69 @@ fn apply_pill_vibrancy(window: &tauri::WebviewWindow) {
             let _: () = msg_send![glass_layer, addSublayer: grad_layer];
             PILL_TINT_LAYER.store(grad_layer as usize, Ordering::SeqCst);
 
-            let bevel_layer: id = msg_send![class!(CAGradientLayer), layer];
-            let _: () = msg_send![bevel_layer, setFrame: bounds];
-            let b_top = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.30);
-            let b_mid1 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.0);
-            let b_mid2 = make_srgb_cgcolor(0.0, 0.0, 0.0, 0.0);
-            let b_bot = make_srgb_cgcolor(0.0, 0.0, 0.0, 0.14);
-            let bevel_colors: id = msg_send![
-                class!(NSArray),
-                arrayWithObjects: [b_top, b_mid1, b_mid2, b_bot].as_ptr()
-                count: 4_usize
-            ];
-            let bevel_locs = make_nsnumber_array(&[0.0, 0.04, 0.96, 1.0]);
-            let _: () = msg_send![bevel_layer, setColors: bevel_colors];
-            let _: () = msg_send![bevel_layer, setLocations: bevel_locs];
-            let _: () = msg_send![bevel_layer, setStartPoint: NSPoint::new(0.5, 1.0)];
-            let _: () = msg_send![bevel_layer, setEndPoint: NSPoint::new(0.5, 0.0)];
-            let _: () = msg_send![glass_layer, addSublayer: bevel_layer];
-            PILL_BEVEL_LAYER.store(bevel_layer as usize, Ordering::SeqCst);
+            // --- 2b. CURVED BEVEL (C2-smooth cubic fade, zero crease) ---
+            let bevel_layer: id = msg_send![class!(CAGradientLayer), layer]; // Create vertical depth fade
+            let _: () = msg_send![bevel_layer, setFrame: bounds]; // Cover full pill area
+            let bevel_scale: f64 = msg_send![ns_win, backingScaleFactor]; // Read display scale (2.0 on Retina)
+            let _: () = msg_send![bevel_layer, setContentsScale: bevel_scale.max(1.0)]; // Keep gradient crisp
 
+            let steps: usize = 24; // 25 evenly spaced stops kill slope kinks
+            let mut bevel_colors_vec: Vec<id> = Vec::with_capacity(steps + 1); // Collect CGColor stops
+            let mut bevel_locs_vec: Vec<f64> = Vec::with_capacity(steps + 1); // Collect 0.0..1.0 positions
+
+            for i in 0..=steps { // Sample evenly from top (0.0) to bottom (1.0)
+                let p = i as f64 / steps as f64; // Normalized vertical position
+                let s = 1.0 - 2.0 * p; // +1.0 at top, 0.0 at center, -1.0 at bottom
+                let curve = s.powi(3); // Cubic curve: slope & curvature vanish at center
+                let color = if curve >= 0.0 { // Upper half: white highlight
+                    make_srgb_cgcolor(1.0, 1.0, 1.0, curve * 0.08) // Top peak = 8% white
+                } else { // Lower half: black shadow
+                    make_srgb_cgcolor(0.0, 0.0, 0.0, (-curve) * 0.12) // Bottom peak = 22% black
+                };
+                bevel_colors_vec.push(color); // Store stop color
+                bevel_locs_vec.push(p); // Store stop position
+            }
+
+            let bevel_colors: id = msg_send![ // Wrap stops in NSArray
+                class!(NSArray),
+                arrayWithObjects: bevel_colors_vec.as_ptr()
+                count: bevel_colors_vec.len()
+            ];
+            let bevel_locs = make_nsnumber_array(&bevel_locs_vec); // Wrap positions in NSArray
+            let _: () = msg_send![bevel_layer, setColors: bevel_colors]; // Assign smooth bevel colors
+            let _: () = msg_send![bevel_layer, setLocations: bevel_locs]; // Assign smooth stop positions
+            let _: () = msg_send![bevel_layer, setStartPoint: NSPoint::new(0.5, 1.0)]; // Start at top center
+            let _: () = msg_send![bevel_layer, setEndPoint: NSPoint::new(0.5, 0.0)]; // End at bottom center
+            let _: () = msg_send![glass_layer, addSublayer: bevel_layer]; // Add bevel layer to glass container
+            PILL_BEVEL_LAYER.store(bevel_layer as usize, Ordering::SeqCst); // Save pointer for resize sync
+
+            // --- 2c. CORNER-FOCUSED SPECULAR RIM (bright corners, dark center) ---
             let rim_grad: id = msg_send![class!(CAGradientLayer), layer];
             let _: () = msg_send![rim_grad, setFrame: bounds];
-            let _: () = msg_send![rim_grad, setOpacity: 0.82_f32];
+            let _: () = msg_send![rim_grad, setOpacity: 0.78_f32]; // Crisp overall edge presence
 
-            let r0 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.72);
-            let r1 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.24);
-            let r2 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.06);
-            let r3 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.20);
+            let r0 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.65); // Top-left catch light
+            let r1 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.10); // Drops fast before flat top center
+            let r2 = make_srgb_cgcolor(0.0, 0.0, 0.0, 0.20); // Dark dip in opposite diagonal for depth
+            let r3 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.10); // Gentle lead-in to bounce light
+            let r4 = make_srgb_cgcolor(1.0, 1.0, 1.0, 0.45); // Bottom-right bounce light
             let rim_colors: id = msg_send![
                 class!(NSArray),
-                arrayWithObjects: [r0, r1, r2, r3].as_ptr()
-                count: 4_usize
+                arrayWithObjects: [r0, r1, r2, r3, r4].as_ptr()
+                count: 5_usize
             ];
-            let rim_locs = make_nsnumber_array(&[0.0, 0.25, 0.55, 1.0]);
+            let rim_locs = make_nsnumber_array(&[0.0, 0.24, 0.50, 0.76, 1.0]); // Keep flat edges quiet
             let _: () = msg_send![rim_grad, setColors: rim_colors];
             let _: () = msg_send![rim_grad, setLocations: rim_locs];
-            let _: () = msg_send![rim_grad, setStartPoint: NSPoint::new(0.15, 1.0)];
-            let _: () = msg_send![rim_grad, setEndPoint: NSPoint::new(0.85, 0.0)];
+            let _: () = msg_send![rim_grad, setStartPoint: NSPoint::new(0.0, 1.0)]; // True top-left corner
+            let _: () = msg_send![rim_grad, setEndPoint: NSPoint::new(1.0, 0.0)]; // True bottom-right corner
 
             let rim_mask: id = msg_send![class!(CAShapeLayer), layer];
             let clear_cg = make_srgb_cgcolor(0.0, 0.0, 0.0, 0.0);
             let white_cg = make_srgb_cgcolor(1.0, 1.0, 1.0, 1.0);
             let _: () = msg_send![rim_mask, setFillColor: clear_cg];
             let _: () = msg_send![rim_mask, setStrokeColor: white_cg];
-            let _: () = msg_send![rim_mask, setLineWidth: 1.5_f64];
+            let _: () = msg_send![rim_mask, setLineWidth: 0.4_f64]; // Crisp hairline without chalkiness
             update_rim_mask_path(rim_mask, bounds);
 
             let _: () = msg_send![rim_grad, setMask: rim_mask];
@@ -1021,17 +1041,17 @@ fn apply_pill_vibrancy(window: &tauri::WebviewWindow) {
 
             PILL_RIM_GRAD_LAYER.store(rim_grad as usize, Ordering::SeqCst);
             PILL_RIM_MASK_LAYER.store(rim_mask as usize, Ordering::SeqCst);
-        }
+        } // End glass_layer check
 
-        let _: () = msg_send![
-            content_view,
-            addSubview: glass_view
-            positioned: 1_isize
-            relativeTo: effect_view
-        ];
-        PILL_GLASS_VIEW.store(glass_view as usize, Ordering::SeqCst);
-    }
-}
+        let _: () = msg_send![ // Insert glass overlay above the blur view
+            content_view, // Parent root view
+            addSubview: glass_view // Add glass overlay as a child
+            positioned: 1_isize // 1 = place directly above relativeTo view
+            relativeTo: effect_view // Stack on top of blur, still under webview
+        ]; // End addSubview
+        PILL_GLASS_VIEW.store(glass_view as usize, Ordering::SeqCst); // Save glass view pointer for resize sync
+    } // End unsafe block
+} // End apply_pill_vibrancy
 
 #[tauri::command]
 fn start_native_resize(

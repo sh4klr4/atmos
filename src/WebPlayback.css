@@ -44,7 +44,7 @@ body,
   --art-size: clamp(32px, min(68vh, 22vw), 184px);
   --blob-size: clamp(34px, min(84vh, 29vw), 252px);
 
-  --pill-ink: rgba(248, 250, 252, 0.96);
+  --pill-ink: rgba(255, 255, 255, 0.96);
   --pill-ink-muted: rgba(248, 250, 252, 0.72);
   --pill-ink-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 
